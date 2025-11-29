@@ -4,7 +4,8 @@ import {
     sortVideos,
     searchAndDisplayVideos,
     categorizeAndDisplayVideos,
-    filterAndDisplayByDate
+    filterAndDisplayByDate,
+    toggleViewsSort
 } from './app.js';
 
 // This is where we hook up all the buttons and inputs to make the page interactive.
@@ -23,7 +24,7 @@ export function setupEventListeners() {
     // Hooking up all the sorting options.
     document.getElementById('sort-old-new').addEventListener('click', () => sortVideos('date_asc'));
     document.getElementById('sort-new-old').addEventListener('click', () => sortVideos('date_desc'));
-    document.getElementById('sort-views').addEventListener('click', () => sortVideos('views_desc'));
+    document.getElementById('sort-views').addEventListener('click', toggleViewsSort);
     
     // Making the search bar work, both on click and with the Enter key.
     document.getElementById('search-video').addEventListener('click', searchAndDisplayVideos);

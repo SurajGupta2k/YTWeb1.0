@@ -5,7 +5,7 @@ import { updateLoadingStatus } from '../ui/renderer.js';
 export async function getCachedData(key, collection = 'videos') {
     try {
         console.log(`[Cache] Checking cache for key: ${key.substring(0, 100)}... in collection: ${collection}`);
-        updateLoadingStatus('Checking cache...', true);
+        updateLoadingStatus('Loading.....', true);
         
         const response = await fetch(`/api/cache/get`, {
             method: 'POST',

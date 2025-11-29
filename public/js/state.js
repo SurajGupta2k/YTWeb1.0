@@ -17,7 +17,7 @@ export const globalState = {
 // This just keeps track of which page of videos we're currently looking at in the UI.
 export const paginationState = {
     currentPage: 1,
-    itemsPerPage: 12,
+    itemsPerPage: 20,
 };
 
 // A simple function to load a new list of videos into our state.

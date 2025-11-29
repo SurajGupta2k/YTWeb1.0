@@ -172,7 +172,7 @@ export async function loadPlaylistData(playlistId) {
 
     if (cachedData && cachedData.videos) {
         console.log('[Playlist] Using cached playlist data');
-        updateLoadingStatus('Loading playlist from cache...', true);
+        updateLoadingStatus('Loading playlist...', true);
         setVideos(cachedData.videos.map(normalizeVideoObject));
         renderPaginatedView();
         return;
@@ -296,6 +296,9 @@ export async function loadChannelData(type) {
 
         if (allVideos.length === 0) {
             alert(`No ${type === 'streams' ? 'streams' : 'videos'} found for this channel`);
+            // Clear any previously displayed videos so it's obvious that nothing was found
+            setVideos([]);
+            applySortAndRender();
             updateLoadingStatus(null);
         } else {
              setVideos(allVideos.map(normalizeVideoObject));

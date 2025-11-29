@@ -95,6 +95,9 @@ export function applySortAndRender() {
         case 'views_desc':
             filteredVideos.sort((a, b) => (b.viewCount || 0) - (a.viewCount || 0));
             break;
+        case 'views_asc':
+            filteredVideos.sort((a, b) => (a.viewCount || 0) - (b.viewCount || 0));
+            break;
     }
 
     globalState.videos = filteredVideos;
@@ -128,6 +131,15 @@ export function sortVideos(sortBy) {
     if (globalState.masterVideoList.length === 0) return;
     globalState.currentSort = sortBy;
     applySortAndRender();
+}
+
+// Toggles the view-count sorting between high-to-low and low-to-high.
+export function toggleViewsSort() {
+    if (globalState.currentSort === 'views_desc') {
+        sortVideos('views_asc');
+    } else {
+        sortVideos('views_desc');
+    }
 }
 
 // This runs whenever the user types something in the search bar.
