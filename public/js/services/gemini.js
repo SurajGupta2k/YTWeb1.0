@@ -83,7 +83,7 @@ export async function categorizeVideos() {
             if (!geminiApiKey) throw new Error('Gemini API key not available.');
 
             // Time to actually call the Gemini API.
-            const response = await fetch(`${API_ENDPOINTS.GEMINI_BASE}/models/gemini-1.5-flash:generateContent?key=${geminiApiKey}`, {
+            const response = await fetch(`${API_ENDPOINTS.GEMINI_BASE}/models/gemini-2.0-flash-exp:generateContent?key=${geminiApiKey}`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
