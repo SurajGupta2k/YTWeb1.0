@@ -37,8 +37,9 @@ export async function loadContent() {
         throw new Error('Please enter a valid YouTube channel URL (e.g., https://youtube.com/@username) or playlist URL.');
 
     } catch (error) {
-        console.error('Error loading content:', error);
-        alert(error.message || 'An unexpected error occurred.');
+        const safeErr = sanitizeLog(error.message);
+        console.error('Error loading content:', safeErr);
+        showToast(safeErr || 'An unexpected error occurred.', 'error');
         updateLoadingStatus(null);
     }
 }
@@ -116,7 +117,7 @@ export function filterAndDisplayByDate(clear = false) {
         const endDate = document.getElementById('end-date').value;
         
         if (startDate && endDate && new Date(startDate) > new Date(endDate)) {
-            alert('Start date cannot be after the end date.');
+            showToast('Start date cannot be after the end date.', 'error');
             return;
         }
 

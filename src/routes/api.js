@@ -19,14 +19,17 @@ const keyUsageTracking = {
     }
 };
 
+// Extract keys dynamically to avoid code duplication and pick up environment changes if needed
+const getYoutubeApiKeys = () => [
+    process.env.YOUTUBE_API_KEY_1,
+    process.env.YOUTUBE_API_KEY_2,
+    process.env.YOUTUBE_API_KEY_3,
+    process.env.YOUTUBE_API_KEY_4,
+    process.env.YOUTUBE_API_KEY_5
+].filter(Boolean);
+
 function initializeKeyTracking() {
-    const youtubeApiKeys = [
-        process.env.YOUTUBE_API_KEY_1,
-        process.env.YOUTUBE_API_KEY_2,
-        process.env.YOUTUBE_API_KEY_3,
-        process.env.YOUTUBE_API_KEY_4,
-        process.env.YOUTUBE_API_KEY_5
-    ].filter(Boolean);
+    const youtubeApiKeys = getYoutubeApiKeys();
 
     youtubeApiKeys.forEach((key, index) => {
         keyUsageTracking.youtube.quotaResets.set(index, new Date());
@@ -35,13 +38,7 @@ function initializeKeyTracking() {
 }
 
 function rotateYoutubeKey() {
-    const youtubeApiKeys = [
-        process.env.YOUTUBE_API_KEY_1,
-        process.env.YOUTUBE_API_KEY_2,
-        process.env.YOUTUBE_API_KEY_3,
-        process.env.YOUTUBE_API_KEY_4,
-        process.env.YOUTUBE_API_KEY_5
-    ].filter(Boolean);
+    const youtubeApiKeys = getYoutubeApiKeys();
 
     keyUsageTracking.youtube.currentKeyIndex = 
         (keyUsageTracking.youtube.currentKeyIndex + 1) % youtubeApiKeys.length;
@@ -60,11 +57,10 @@ initializeKeyTracking();
 
 let client;
 let db;
-let isConnecting = false;
 let connectionPromise = null;
 
 async function connectToDatabase() {
-    if (isConnecting) {
+    if (connectionPromise) {
         return connectionPromise;
     }
 
@@ -72,55 +68,47 @@ async function connectToDatabase() {
         throw new Error('FATAL ERROR: MONGODB_URI is not set in environment variables');
     }
 
-    try {
-        isConnecting = true;
-        connectionPromise = new Promise(async (resolve, reject) => {
-            try {
-                if (!client) {
-                    client = new MongoClient(process.env.MONGODB_URI, {
-                        serverSelectionTimeoutMS: 5000,
-                        socketTimeoutMS: 45000,
-                    });
-                }
-                
-                await client.connect();
-                db = client.db(DB_CONFIG.dbName);
-                
-                // Test the connection
-                await db.command({ ping: 1 });
-                console.log('Successfully connected to MongoDB and database is ready.');
-                resolve();
-            } catch (error) {
-                console.error('Failed to connect to MongoDB:', error);
-                client = null;
-                db = null;
-                reject(error);
-            } finally {
-                isConnecting = false;
-            }
-        });
-        
-        return connectionPromise;
-    } catch (error) {
-        isConnecting = false;
-        throw error;
-    }
+    connectionPromise = (async () => {
+        try {
+            client = new MongoClient(process.env.MONGODB_URI, {
+                serverSelectionTimeoutMS: 5000,
+                socketTimeoutMS: 45000,
+                maxPoolSize: 10, // Optimize for serverless/high-concurrency limits
+            });
+            
+            await client.connect();
+            db = client.db(DB_CONFIG.dbName);
+            
+            // Ensure performance by creating an index on the cache 'key' to prevent $COLLSCAN 
+            // operations that will grind the system to a halt as the cache grows.
+            const collections = Object.values(DB_CONFIG.collections);
+            await Promise.all(collections.map(col => 
+                db.collection(col).createIndex({ key: 1 }, { background: true })
+            ));
+            
+            // Test the connection
+            await db.command({ ping: 1 });
+            console.log('Successfully connected to MongoDB and database is ready.');
+            return db;
+        } catch (error) {
+            console.error('Failed to connect to MongoDB:', error);
+            client = null;
+            db = null;
+            connectionPromise = null; // Clear promise on failure to allow retries
+            throw error;
+        }
+    })();
+
+    return connectionPromise;
 }
 
 // Ensure database connection
 async function ensureConnection() {
     if (!db) {
         await connectToDatabase();
-        return;
     }
-
-    try {
-        // Test if connection is still alive
-        await db.command({ ping: 1 });
-    } catch (error) {
-        console.log('Database connection lost, reconnecting...');
-        await connectToDatabase();
-    }
+    // Removed ping check: MongoDB Node Driver natively handles connection lost/reconnect 
+    // seamlessly via connection pooling. Pinging on every request creates unnecessary latency.
 }
 
 // Connect to the DB when the server starts
@@ -185,11 +173,7 @@ router.get('/cache', getCacheMiddleware, async (req, res) => {
             return res.status(404).json({ error: 'Cache not found' });
         }
 
-        if (data.expiresAt && new Date() > new Date(data.expiresAt)) {
-            console.log('[API] Cache expired, deleting...');
-            await req.dbCollection.deleteOne({ key });
-            return res.status(404).json({ error: 'Cache expired' });
-        }
+        // Cache expiration check removed so data is permanent
 
         res.json({ data });
     } catch (error) {
@@ -211,11 +195,6 @@ router.post('/cache/get', getCacheMiddleware, async (req, res) => {
 
         if (!doc) {
             return res.status(404).json({ error: 'Cache not found' });
-        }
-
-        if (doc.expiresAt && new Date() > new Date(doc.expiresAt)) {
-            await req.dbCollection.deleteOne({ key });
-            return res.status(404).json({ error: 'Cache expired' });
         }
 
         // We only want to return the actual cached data, not the whole document.
@@ -246,9 +225,9 @@ router.post('/cache', cacheMiddleware, async (req, res) => {
             dataSize: data ? JSON.stringify(data).length : 0
         });
 
-        const expiryHours = DB_CONFIG.cacheExpiry[collection] || 24;
+        // Make cache logic permanent for DB caching
         const expiresAt = new Date();
-        expiresAt.setHours(expiresAt.getHours() + expiryHours);
+        expiresAt.setFullYear(expiresAt.getFullYear() + 100);
 
         // Prepare the cache document
         const cacheDoc = {
@@ -263,6 +242,7 @@ router.post('/cache', cacheMiddleware, async (req, res) => {
         if (data.videos) cacheDoc.videos = data.videos;
         if (data.channelId) cacheDoc.channelId = data.channelId;
         if (data.uploadsPlaylistId) cacheDoc.uploadsPlaylistId = data.uploadsPlaylistId;
+        if (data.categories) cacheDoc.categories = data.categories;
 
         // Attempt to store with retries
         let attempts = 0;
@@ -396,59 +376,13 @@ router.get('/cache/status', async (req, res) => {
 // It gives out the current YouTube key and automatically rotates to the next one
 // if the current one is getting close to its usage limit.
 router.get('/config', (req, res) => {
-    const youtubeApiKeys = [
-        process.env.YOUTUBE_API_KEY_1,
-        process.env.YOUTUBE_API_KEY_2,
-        process.env.YOUTUBE_API_KEY_3,
-        process.env.YOUTUBE_API_KEY_4,
-        process.env.YOUTUBE_API_KEY_5
-    ].filter(Boolean);
-
-    if (youtubeApiKeys.length === 0) {
-        console.error('No YouTube API keys found in environment variables');
-        return res.status(500).json({ error: 'YouTube API keys not configured' });
-    }
-
-    if (!process.env.GEMINI_API_KEY) {
-        console.error('Gemini API key not found in environment variables');
-        return res.status(500).json({ error: 'Gemini API key not configured' });
-    }
-
-    const currentKey = youtubeApiKeys[keyUsageTracking.youtube.currentKeyIndex];
-    
-    const currentUsage = keyUsageTracking.youtube.usageCount.get(keyUsageTracking.youtube.currentKeyIndex) || 0;
-    keyUsageTracking.youtube.usageCount.set(keyUsageTracking.youtube.currentKeyIndex, currentUsage + 1);
-
-    if (currentUsage >= 100) {
-        const newKey = rotateYoutubeKey();
-        console.log(`Rotating YouTube API key due to high usage. New key index: ${keyUsageTracking.youtube.currentKeyIndex}`);
-        res.json({
-            youtubeApiKeys: [newKey, ...youtubeApiKeys.filter(k => k !== newKey)],
-            geminiApiKey: process.env.GEMINI_API_KEY,
-            keyRotated: true
-        });
-    } else {
-        res.json({
-            youtubeApiKeys: [currentKey, ...youtubeApiKeys.filter(k => k !== currentKey)],
-            geminiApiKey: process.env.GEMINI_API_KEY,
-            keyRotated: false
-        });
-    }
+    res.json({ status: 'ok' });
 });
 
 // Some extra routes for managing and checking on our API keys.
 router.post('/rotate-key', (req, res) => {
-    const newKey = rotateYoutubeKey();
-    const youtubeApiKeys = [
-        process.env.YOUTUBE_API_KEY_1,
-        process.env.YOUTUBE_API_KEY_2,
-        process.env.YOUTUBE_API_KEY_3,
-        process.env.YOUTUBE_API_KEY_4,
-        process.env.YOUTUBE_API_KEY_5
-    ].filter(Boolean);
-
+    rotateYoutubeKey();
     res.json({
-        youtubeApiKeys: [newKey, ...youtubeApiKeys.filter(k => k !== newKey)],
         currentKeyIndex: keyUsageTracking.youtube.currentKeyIndex,
         keyRotated: true
     });
@@ -464,6 +398,57 @@ router.get('/key-usage', (req, res) => {
         }))
     };
     res.json(stats);
+});
+
+// Secure Backend Proxy for YouTube AI
+// Hides YouTube API keys from the browser network tab and auto-rotates on quota limits.
+router.get('/youtube/*', async (req, res) => {
+    // Extract endpoint path (e.g. "channels", "playlistItems", "videos")
+    const endpoint = req.params[0];
+    const originalUrl = new URL(req.url, `http://${req.headers.host}`);
+    const queryParams = originalUrl.searchParams;
+    
+    // Always strip any client-provided key to enforce our proxy secrets
+    queryParams.delete('key');
+
+    let attempts = 0;
+    const maxAttempts = getYoutubeApiKeys().length;
+
+    while (attempts < maxAttempts) {
+        const currentKey = getYoutubeApiKeys()[keyUsageTracking.youtube.currentKeyIndex];
+        queryParams.set('key', currentKey);
+
+        const targetUrl = `https://www.googleapis.com/youtube/v3/${endpoint}?${queryParams.toString()}`;
+
+        try {
+            const response = await fetch(targetUrl);
+            const data = await response.json();
+
+            if (!response.ok) {
+                const isQuotaError = data.error?.message?.includes('quota') || data.error?.errors?.[0]?.reason === 'quotaExceeded';
+                if (isQuotaError) {
+                    console.log(`[API] YouTube Key ${keyUsageTracking.youtube.currentKeyIndex} hit quota. Auto-rotating...`);
+                    rotateYoutubeKey();
+                    attempts++;
+                    continue; // Immediately loop and retry with active backup key
+                }
+                
+                // If it's a non-quota error, scrub any exposed API keys from the Google payload
+                const safeMsg = JSON.stringify(data).replace(/AIza[0-9a-zA-Z-_]{35}/g, '[REDACTED_API_KEY]');
+                return res.status(response.status).json(JSON.parse(safeMsg));
+            }
+
+            // Target request success
+            return res.json(data);
+
+        } catch (err) {
+            console.error('[API] Server error during YouTube proxy:', err);
+            return res.status(500).json({ error: 'Internal YouTube proxy error' });
+        }
+    }
+
+    // Exhausted all API keys
+    res.status(429).json({ error: { message: 'All backend YouTube API keys have exceeded their daily quota.' } });
 });
 
 // A neat little utility to find a YouTube channel's ID from its user-friendly handle (e.g., '@username').
@@ -548,6 +533,85 @@ router.get('/resolve-handle', async (req, res) => {
     } catch (err) {
         console.error('[API] Critical error in resolve-handle:', err);
         res.status(500).json({ error: 'Internal server error', details: err.message });
+    }
+});
+
+// Secure Backend Endpoint for AI Categorization
+// Hides the Gemini API Key from the browser's Network Tab
+router.post('/embeddings', async (req, res) => {
+    const geminiApiKey = process.env.GEMINI_API_KEY;
+    if (!geminiApiKey) {
+        return res.status(500).json({ error: 'Gemini API key not configured on server.' });
+    }
+
+    const { texts } = req.body; // Array of strings (e.g., ["video title 1", "video title 2"])
+    if (!texts || !Array.isArray(texts) || texts.length === 0) {
+        return res.status(400).json({ error: 'Missing or invalid "texts" array in request body.' });
+    }
+
+    try {
+        // Gemini batch embedding requires a specific structure:
+        const requests = texts.map(text => ({
+            model: "models/gemini-embedding-001",
+            content: { parts: [{ text }] }
+        }));
+
+          const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-embedding-001:batchEmbedContents?key=${geminiApiKey}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ requests })
+        });
+
+        if (!response.ok) {
+            const errorText = await response.text();
+            console.error('[API] Gemini Embeddings error:', errorText);
+            return res.status(response.status).json({ error: 'Failed to generate embeddings', details: errorText });
+        }
+
+        const data = await response.json();
+        // Map the responses back into a cleaner array of arrays (the vectors)
+        const embeddings = data.embeddings.map(e => e.values);
+
+        res.json({ embeddings });
+
+    } catch (error) {
+        console.error('[API] Unexpected error during embedding generation:', error.message);
+        res.status(500).json({ error: 'Internal server error during embeddings generation' });
+    }
+});
+
+router.post('/categorize', async (req, res) => {
+    const geminiApiKey = process.env.GEMINI_API_KEY;
+    if (!geminiApiKey) {
+        return res.status(500).json({ error: 'Gemini API key not configured on server.' });
+    }
+
+    const { contents, generationConfig } = req.body;
+    if (!contents) {
+        return res.status(400).json({ error: 'Missing contents in request body.' });
+    }
+
+    try {
+        // We use dynamic import for fetch to handle Node environments cleanly if needed,
+        // although fetch is global in Node 18+
+        const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${geminiApiKey}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ contents, generationConfig })
+        });
+
+        if (!response.ok) {
+            // Strip the response of the API keys leaking from Google's end
+            const errorText = await response.text();
+            const safeErrorText = errorText.replace(/AIza[0-9a-zA-Z-_]{35}/g, '[REDACTED_API_KEY]');
+            return res.status(response.status).json({ error: safeErrorText });
+        }
+
+        const data = await response.json();
+        res.json(data);
+    } catch (err) {
+        console.error('[API] Error calling Gemini:', err);
+        res.status(500).json({ error: 'Internal server error during categorization.' });
     }
 });
 

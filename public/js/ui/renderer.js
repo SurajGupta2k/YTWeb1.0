@@ -23,6 +23,50 @@ function closeVideoOverlay(overlayId) {
 
 window.closeVideoOverlay = closeVideoOverlay;
 
+// A custom, clean toast notification system to replace ugly browser alerts()
+export function showToast(message, type = 'error') {
+    const container = document.getElementById('toast-container');
+    if (!container) return;
+
+    const toast = document.createElement('div');
+    const colors = type === 'error' ? 'bg-red-100 border-red-500 text-red-900' : 
+                   type === 'success' ? 'bg-green-100 border-green-500 text-green-900' : 
+                   'bg-blue-100 border-blue-500 text-blue-900';
+
+    toast.className = `transform transition-all duration-300 translate-x-full opacity-0 pointer-events-auto border-l-4 p-4 rounded shadow-lg max-w-sm w-full ${colors}`;
+    
+    // Add close button and message
+    toast.innerHTML = `
+        <div class="flex justify-between items-start">
+            <div class="flex-1 flex flex-col">
+                <span class="font-bold text-sm">${type === 'error' ? 'Error' : type === 'success' ? 'Success' : 'Info'}</span>
+                <span class="text-sm mt-1 whitespace-pre-wrap break-words">${message}</span>
+            </div>
+            <button class="ml-4 text-gray-500 hover:text-gray-700" id="close-toast">
+                &times;
+            </button>
+        </div>
+    `;
+
+    container.appendChild(toast);
+
+    // Trigger animate-in
+    requestAnimationFrame(() => {
+        toast.classList.remove('translate-x-full', 'opacity-0');
+    });
+
+    const removeToast = () => {
+        toast.classList.add('translate-x-full', 'opacity-0');
+        setTimeout(() => toast.remove(), 300); // Wait for transition
+    };
+
+    // Close on click
+    toast.querySelector('#close-toast').addEventListener('click', removeToast);
+
+    // Auto-close after 5 seconds
+    setTimeout(removeToast, 5000);
+}
+
 // This function takes a list of videos and puts them on the screen as a grid of cards.
 export function displayVideos(videosToDisplay) {
     const videoList = document.getElementById('video-list');
@@ -33,6 +77,10 @@ export function displayVideos(videosToDisplay) {
     if (normalizedVideos.length === 0) {
         return;
     }
+
+    // Optimization: Use DocumentFragment to batch DOM inserts and avoid 
+    // triggering a UI Reflow/Repaint on every single iteration of the loop.
+    const fragment = document.createDocumentFragment();
 
     normalizedVideos.forEach(video => {
         const videoItem = document.createElement('li');
@@ -103,8 +151,10 @@ export function displayVideos(videosToDisplay) {
             });
         });
 
-        videoList.appendChild(videoItem);
+        fragment.appendChild(videoItem);
     });
+
+    videoList.appendChild(fragment);
 }
 
 // This builds the page number buttons so you can navigate through all the videos.

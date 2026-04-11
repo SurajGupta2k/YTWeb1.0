@@ -1,15 +1,16 @@
 import { initConfig } from './config.js';
-import { initYouTubeAPI } from './services/youtube.js';
 import { setupEventListeners } from './events.js';
+import { showToast } from './ui/renderer.js';
+import { sanitizeLog } from './utils.js';
 
 document.addEventListener('DOMContentLoaded', async () => {
     try {
         await initConfig();
-        await initYouTubeAPI();
         setupEventListeners();
         console.log('Application initialized successfully.');
     } catch (error) {
-        console.error('Failed to initialize the application:', error);
-        alert(`Failed to initialize the application: ${error.message}. Please try refreshing the page.`);
+        const safeError = sanitizeLog(error.message);
+        console.error('Failed to initialize the application:', safeError);
+        showToast(`Failed to initialize the application: ${safeError}. Please try refreshing the page.`, 'error');
     }
 }); 

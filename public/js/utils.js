@@ -109,6 +109,13 @@ export function normalizeVideoObject(video) {
         thumbnail: thumbnail,
         publishedAt: new Date(video.publishedAt || video.snippet?.publishedAt || Date.now()),
         viewCount: parseInt(video.viewCount || video.statistics?.viewCount || '0', 10),
-        isStream: isStreamVideo(video)
+        isStream: video.isStream !== undefined ? video.isStream : isStreamVideo(video)
     };
 } 
+
+// Utility to scrub API keys from error messages or logs before they reach the UI
+export function sanitizeLog(message) {
+    if (typeof message !== 'string') return message;
+    // Regex matching Google/YouTube/Gemini API keys (AIza...)
+    return message.replace(/AIza[0-9a-zA-Z-_]{35}/g, '[REDACTED_API_KEY]');
+}

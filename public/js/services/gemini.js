@@ -1,13 +1,14 @@
-import { getGeminiApiKey, API_ENDPOINTS } from '../config.js';
+import { API_ENDPOINTS } from '../config.js';
 import { globalState } from '../state.js';
-import { updateLoadingStatus, displayCategories } from '../ui/renderer.js';
+import { updateLoadingStatus, displayCategories, showToast } from '../ui/renderer.js';
 import { getCachedData, cacheData } from './cache.js';
+import { sanitizeLog } from '../utils.js';
 
 // This whole thing is for talking to Google's Gemini AI to sort videos into categories.
 export async function categorizeVideos() {
     // First, make sure there are actually videos to work with.
     if (!globalState.videos || globalState.videos.length === 0) {
-        alert('No videos to categorize. Please load some videos first.');
+        showToast('No videos to categorize. Please load some videos first.', 'error');
         return;
     }
 
@@ -49,41 +50,37 @@ export async function categorizeVideos() {
 
             const videoTitles = batchVideos.map((video, index) => `${start + index}. ${video.title}`).join('\n');
             
-            // This is the prompt we send to the AI. We're asking it to be a smart analyst
-            // and group videos by themes, not just keywords, and to give us back a clean JSON object.
-            const analysisPrompt = `
-                As an expert content analyst, your task is to critically evaluate the following list of video titles and group them into insightful, well-defined categories.
-                Do not just categorize by simple keywords. Instead, use your critical thinking abilities to identify deeper themes, underlying concepts, recurring patterns, or the creator's intent.
-                For each video, provide a concise, one-sentence justification for why it belongs in its assigned category.
+            // PROMPT ENGINEERING EXCELLENCE: 
+            // 1. Constrain Categories (Broad vs Granular) to prevent UX clutter.
+            // 2. Remove "Justification" object (Saves 50% on output tokens + drastically reduces latency).
+            // 3. Strict schema enforcement to prevent JSON parse errors.
+            const analysisPrompt = `You are an expert YouTube content curator organizing videos for a clean user interface. Your objective is to map the following list of raw video titles into highly cohesive, thematic categories.
 
-                The categories should be meaningful and reflect a thoughtful analysis of the content.
+CRITICAL RULES:
+1. Analyze the deeper semantic intent (e.g., series, "Review", "Vlog", "Tutorial", "Gameplay"), not just surface-level keywords.
+2. Limit the number of categories to between 4 and 8. The groups must be broad and useful.
+3. Category names MUST be concise (1-3 words) and Title Cased (e.g., "Hardware Reviews", "Travel Vlogs").
+4. Group truly unrelated outliers into a "Miscellaneous" category.
+5. EVERY input title MUST be assigned exactly once. Do not omit any videos.
 
-                Here is the list of video titles to analyze:
-                ${videoTitles}
+INPUT VIDEOS:
+${videoTitles}
 
-                Please provide the output in a valid, stringified JSON format as follows:
-                [
-                    {
-                        "category": "Category Name 1",
-                        "videos": [
-                            { "title": "Video Title A", "justification": "This video belongs here because..." },
-                            { "title": "Video Title B", "justification": "This video fits this category due to..." }
-                        ]
-                    },
-                    {
-                        "category": "Category Name 2",
-                        "videos": [
-                            { "title": "Video Title C", "justification": "This video is categorized here based on..." }
-                        ]
-                    }
-                ]
-            `;
+OUTPUT FORMAT:
+Return ONLY a valid, raw JSON array of objects. Do NOT wrap the output in markdown blocks (\`\`\`json). Do NOT add conversational text.
+Schema:
+[
+    {
+        "category": "Category Name",
+        "videos": [
+            { "title": "Exact Input Title 1" },
+            { "title": "Exact Input Title 2" }
+        ]
+    }
+]`;
 
-            const geminiApiKey = getGeminiApiKey();
-            if (!geminiApiKey) throw new Error('Gemini API key not available.');
-
-            // Time to actually call the Gemini API.
-            const response = await fetch(`${API_ENDPOINTS.GEMINI_BASE}/models/gemini-2.0-flash-exp:generateContent?key=${geminiApiKey}`, {
+            // Time to actually call the Gemini API via our secure backend.
+            const response = await fetch(`/api/categorize`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -93,8 +90,22 @@ export async function categorizeVideos() {
             });
 
             if (!response.ok) {
-                const errorData = await response.text();
-                throw new Error(`API request failed: ${errorData}`);
+                let userFriendlyError = 'The AI categorization service is temporarily unavailable.';
+                if (response.status === 403) {
+                    userFriendlyError = 'Permission Denied: The AI Service API key is invalid or suspended.';
+                } else if (response.status === 429) {
+                    userFriendlyError = 'Quota Exceeded: The AI Service is currently overloaded. Please try again later.';
+                } else {
+                    try {
+                        const errorJson = await response.json();
+                        if (errorJson.error && errorJson.error.message) {
+                            userFriendlyError = 'AI Service Error: ' + errorJson.error.message;
+                        }
+                    } catch (e) {
+                         // ignore parse error and use default fallback message
+                    }
+                }
+                throw new Error(userFriendlyError);
             }
 
             const responseData = await response.json();
@@ -145,8 +156,9 @@ export async function categorizeVideos() {
         displayCategories(allCategories);
 
     } catch (error) {
-        console.error('[Categorize] Error:', error);
-        alert('Failed to categorize videos: ' + error.message);
+        const safeError = sanitizeLog(error.message);
+        console.error('[Categorize] Error:', safeError);
+        showToast('Failed to categorize videos: ' + safeError, 'error');
         updateLoadingStatus('Categorization failed.', false);
     } finally {
         // Always hide the loading spinner when we're finished, success or fail.
