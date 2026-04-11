@@ -21,13 +21,10 @@ app.use((req, res, next) => {
 
 app.use(cors());
 
-// SECURITY/PERFORMANCE: Reduce global payload limit from 50MB to a standard baseline (1-2MB) 
-// to prevent simple Denial of Service (DoS) memory exhaustion attacks.
-app.use(express.json({ limit: '2mb' }));
-app.use(express.urlencoded({ limit: '2mb', extended: true }));
-
-// Override for specific endpoints that genuinely need larger payloads (like caching AI responses)
-app.use('/api/cache', express.json({ limit: '10mb' }));
+// SECURITY/PERFORMANCE: Increased payload limit to 50MB
+// This allows large youtube playlists packed with AI vector embeddings to save without hitting memory limits.
+app.use(express.json({ limit: '50mb' }));
+app.use(express.urlencoded({ limit: '50mb', extended: true }));
 
 app.use(express.static(path.join(__dirname, '../public')));
 
