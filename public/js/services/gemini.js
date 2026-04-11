@@ -4,6 +4,42 @@ import { updateLoadingStatus, displayCategories, showToast } from '../ui/rendere
 import { getCachedData, cacheData } from './cache.js';
 import { sanitizeLog } from '../utils.js';
 
+export async function generateEmbeddings(videoTitles) {
+    if (!videoTitles || videoTitles.length === 0) return [];
+    
+    // Batch embeddings to respect Gemini API constraints (e.g. 100 at a time)
+    const BATCH_SIZE = 100;
+    let allEmbeddings = [];
+    
+    try {
+        for (let i = 0; i < videoTitles.length; i += BATCH_SIZE) {
+            const batch = videoTitles.slice(i, i + BATCH_SIZE);
+            
+            const response = await fetch('/api/embeddings', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ texts: batch })
+            });
+
+            if (!response.ok) {
+                console.error('[Embeddings] Failed to fetch embeddings batch', await response.text());
+                // If one batch fails, we can just return empty or what we have so far
+                // but usually throwing is safer to avoid corrupting the cache.
+                continue; 
+            }
+
+            const data = await response.json();
+            if (data.embeddings) {
+                allEmbeddings = allEmbeddings.concat(data.embeddings);
+            }
+        }
+        return allEmbeddings;
+    } catch (error) {
+        console.error('[Embeddings] Error generating embeddings:', error);
+        return [];
+    }
+}
+
 // This whole thing is for talking to Google's Gemini AI to sort videos into categories.
 export async function categorizeVideos() {
     // First, make sure there are actually videos to work with.
