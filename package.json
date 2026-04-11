@@ -4,12 +4,11 @@
   "description": "TubeSort - Organize YouTube Content Your Way. A modern YouTube content manager with smart categorization.",
   "type": "module",
   "main": "src/server.js",
-  "scripts": {
-    "start": "node src/server.js",
-    "dev": "nodemon src/server.js",
-    "lint": "eslint src/",
-    "test": "echo \"Error: no test specified\" && exit 1"
-  },
+"scripts": {
+  "start": "node src/server.js",
+  "dev": "nodemon --watch src --watch .env src/server.js",
+  "lint": "eslint src/"
+},
   "dependencies": {
     "cors": "^2.8.5",
     "dotenv": "^16.4.7",
