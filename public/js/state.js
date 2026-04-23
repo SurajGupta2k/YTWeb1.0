@@ -12,7 +12,6 @@ export const globalState = {
     currentStartDate: null,
     currentEndDate: null,
     channelSearchMode: false,
-    isSmartSearch: false, // New property to toggle Semantic Vector Search
 };
 
 // This just keeps track of which page of videos we're currently looking at in the UI.

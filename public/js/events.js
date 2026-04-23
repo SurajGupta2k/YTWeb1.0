@@ -7,8 +7,6 @@ import {
     filterAndDisplayByDate,
     toggleViewsSort
 } from './app.js';
-import { globalState } from './state.js';
-import { showToast } from './ui/renderer.js';
 
 // This is where we hook up all the buttons and inputs to make the page interactive.
 export function setupEventListeners() {
@@ -29,13 +27,9 @@ export function setupEventListeners() {
     document.getElementById('sort-views').addEventListener('click', toggleViewsSort);
     
     // Making the search bar work, both on click and with the Enter key.
-    document.getElementById('search-video').addEventListener('click', () => searchAndDisplayVideos(false));
+    document.getElementById('search-video').addEventListener('click', searchAndDisplayVideos);
     document.getElementById('search-input').addEventListener('keypress', (e) => {
-        if (e.key === 'Enter') searchAndDisplayVideos(false);
-    });
-
-    document.getElementById('toggle-smart-search').addEventListener('click', (e) => {
-        searchAndDisplayVideos(true);
+        if (e.key === 'Enter') searchAndDisplayVideos();
     });
 
     // Wire up the date filter buttons

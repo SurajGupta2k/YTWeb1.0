@@ -62,9 +62,6 @@ export async function cacheData(key, data, collection = 'videos') {
         if (data.uploadsPlaylistId) {
             validatedData.uploadsPlaylistId = data.uploadsPlaylistId;
         }
-        if (data.categories) {
-            validatedData.categories = data.categories;
-        }
 
         if (Object.keys(validatedData).length === 0) {
             throw new Error('No valid data to cache');
