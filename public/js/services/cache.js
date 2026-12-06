@@ -107,12 +107,12 @@ export async function cacheData(key, data, collection = 'videos') {
 
         // If we get here, all attempts failed
         console.error('[Cache] All retry attempts failed:', lastError);
-        updateLoadingStatus('Failed to save data.', false);
+        updateLoadingStatus(null);
         throw lastError;
 
     } catch (error) {
         console.error('[Cache] Critical error in cacheData:', error);
-        updateLoadingStatus('Failed to save data.', false);
+        updateLoadingStatus(null);
         throw error;
     }
 } 

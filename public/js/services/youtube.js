@@ -97,6 +97,7 @@ export async function getChannelDetails(channelId) {
 
         setChannelInfo(channelItem.id, channelItem.contentDetails.relatedPlaylists.uploads);
         showChannelOptions();
+        updateLoadingStatus(null);
     } catch (error) {
         console.error('Error getting channel details:', error);
         if (error.message.includes('quota')) {
@@ -119,6 +120,7 @@ export async function getChannelIdByHandle(channelHandle) {
         console.log('Using cached resolved handle data:', cleanHandle);
         setChannelInfo(cachedData.channelId, cachedData.uploadsPlaylistId);
         showChannelOptions();
+        updateLoadingStatus(null);
         return;
     }
 
@@ -147,11 +149,14 @@ export async function getChannelIdByHandle(channelHandle) {
         
         setChannelInfo(channelId, uploadsPlaylistId);
         showChannelOptions();
+        updateLoadingStatus(null);
 
-        await cacheData(cacheKey, { 
-            channelId, 
-            uploadsPlaylistId 
-        }, 'channels');
+        cacheData(cacheKey, {
+            channelId,
+            uploadsPlaylistId
+        }, 'channels').catch(err => {
+            console.error('[Cache] Background channel handle caching failed:', err);
+        });
 
     } catch (error) {
         console.error('Error finding channel by handle:', error.message);
@@ -172,9 +177,9 @@ export async function loadPlaylistData(playlistId) {
 
     if (cachedData && cachedData.videos) {
         console.log('[Playlist] Using cached playlist data');
-        updateLoadingStatus('Loading playlist...', true);
         setVideos(cachedData.videos.map(normalizeVideoObject));
-        renderPaginatedView();
+        applySortAndRender();
+        updateLoadingStatus('Playlist loaded from cache!', true, false, true);
         return;
     }
     
@@ -249,9 +254,9 @@ export async function loadChannelData(type) {
 
     if (cachedData && cachedData.videos) {
         console.log(`[Channel] Using cached ${type} data`);
-        updateLoadingStatus(`Loading ${type} from cache...`, true);
         setVideos(cachedData.videos.map(normalizeVideoObject));
-        renderPaginatedView();
+        applySortAndRender();
+        updateLoadingStatus(`Loaded ${type} from cache!`, true, false, true);
         return;
     }
 

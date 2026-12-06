@@ -3,6 +3,7 @@ import { formatFullDate, formatViewCount, normalizeVideoObject } from '../utils.
 
 // This keeps track of the currently playing YouTube video so we can manage it.
 let activePlayer = null;
+let loadingHideTimeout = null;
 
 // A helper to close the video popup. It stops the video and removes the overlay.
 function closeVideoOverlay(overlayId) {
@@ -199,6 +200,11 @@ export function updateLoadingStatus(message, isCache = false, isGemini = false, 
     const loadingEl = document.getElementById('loading');
     if (!loadingEl) return;
 
+    if (loadingHideTimeout) {
+        clearTimeout(loadingHideTimeout);
+        loadingHideTimeout = null;
+    }
+
     const loadingText = loadingEl.querySelector('span');
     const spinner = loadingEl.querySelector('.animate-spin');
     const successAnimation = loadingEl.querySelector('.success-animation');
@@ -222,10 +228,11 @@ export function updateLoadingStatus(message, isCache = false, isGemini = false, 
             const checkmark = successAnimation.querySelector('.checkmark');
             if (checkmark) checkmark.style.display = 'block';
         }
-        setTimeout(() => {
+        loadingHideTimeout = setTimeout(() => {
             loadingEl.classList.add('hidden');
             if (spinner) spinner.style.display = '';
             if (successAnimation) successAnimation.style.display = 'none';
+            loadingHideTimeout = null;
         }, 2000);
     } else {
         if (spinner) spinner.style.display = '';

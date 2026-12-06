@@ -11,6 +11,12 @@
     flex-wrap: wrap;
 }
 
+@media (max-width: 768px) {
+    .pagination-container {
+        padding: 0.75rem 3rem;
+    }
+}
+
 .pagination-button {
     background-color: white;
     border: var(--nb-border-width) solid var(--nb-border-color);
