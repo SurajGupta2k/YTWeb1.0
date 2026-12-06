@@ -25,6 +25,7 @@ export function setVideos(videos) {
     globalState.videos = videos;
     globalState.masterVideoList = [...videos];
     globalState.currentPage = 1;
+    paginationState.currentPage = 1;
 }
 
 // When we want to search within a specific channel, this function sets everything up for that.
@@ -35,6 +36,7 @@ export function setChannelInfo(channelId, uploadsPlaylistId) {
     globalState.videos = [];
     globalState.masterVideoList = [];
     globalState.currentPage = 1;
+    paginationState.currentPage = 1;
     globalState.currentSort = 'date_desc';
     globalState.currentSearchTerm = '';
     globalState.currentStartDate = null;
@@ -49,6 +51,7 @@ export function clearChannelInfo() {
     globalState.videos = [];
     globalState.masterVideoList = [];
     globalState.currentPage = 1;
+    paginationState.currentPage = 1;
     globalState.currentSort = 'date_desc';
     globalState.currentSearchTerm = '';
     globalState.currentStartDate = null;

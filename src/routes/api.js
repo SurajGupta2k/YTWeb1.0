@@ -471,12 +471,17 @@ router.get('/key-usage', (req, res) => {
 router.get('/resolve-handle', async (req, res) => {
     console.log('[API] Resolving handle:', req.query);
     const { handle } = req.query;
-    if (!handle) {
+    if (!handle || typeof handle !== 'string') {
         console.log('[API] No handle provided');
         return res.status(400).json({ error: 'Handle is required' });
     }
 
-    const url = `https://www.youtube.com/@${handle}`;
+    const cleanHandle = handle.trim().replace(/^@/, '');
+    if (!/^[A-Za-z0-9_.-]+$/.test(cleanHandle) || cleanHandle.includes('..')) {
+        return res.status(400).json({ error: 'Invalid handle format' });
+    }
+
+    const url = `https://www.youtube.com/@${encodeURIComponent(cleanHandle)}`;
     console.log('[API] Fetching URL:', url);
 
     try {

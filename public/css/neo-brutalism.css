@@ -86,6 +86,13 @@ body.dark .nb-button:active {
 .nb-button.secondary { background-color: var(--nb-secondary-accent); }
 .nb-button.success { background-color: var(--nb-success-accent); }
 .nb-button.info { background-color: #a3d5ff; }
+.nb-button.active,
+body.dark .nb-button.active {
+    background-color: var(--nb-primary-accent);
+    color: #1a1a1a;
+    transform: translate(var(--nb-shadow-offset), var(--nb-shadow-offset));
+    box-shadow: 0 0 0 var(--nb-border-color);
+}
 
 /* Make text on accent buttons dark for contrast in both themes */
 .nb-button.primary,
@@ -327,6 +334,15 @@ body.dark .nb-header .subtitle {
 }
 body.dark #theme-toggle svg {
     stroke: var(--nb-text);
+}
+body.dark #theme-toggle:hover svg {
+    stroke: #1a1a1a;
+}
+
+@media (max-width: 768px) {
+    body {
+        padding-bottom: 5.5rem;
+    }
 }
 
 /* Dashed border color */

@@ -42,12 +42,13 @@ function getDurationSecondsFromISO(isoDuration) {
 }
 
 export function formatViewCount(count) {
-    if (count >= 1000000) {
-        return `${(count / 1000000).toFixed(1)}M`;
-    } else if (count >= 1000) {
-        return `${(count / 1000).toFixed(1)}K`;
+    const num = Number(count) || 0;
+    if (num >= 1000000) {
+        return `${(num / 1000000).toFixed(1)}M`;
+    } else if (num >= 1000) {
+        return `${(num / 1000).toFixed(1)}K`;
     }
-    return count.toString();
+    return num.toString();
 }
 
 export function formatDate(date) {
@@ -108,7 +109,7 @@ export function normalizeVideoObject(video) {
         title: video.title || video.snippet?.title || 'Untitled Video',
         thumbnail: thumbnail,
         publishedAt: new Date(video.publishedAt || video.snippet?.publishedAt || Date.now()),
-        viewCount: parseInt(video.viewCount || video.statistics?.viewCount || '0', 10),
-        isStream: isStreamVideo(video)
+        viewCount: parseInt(video.viewCount || video.statistics?.viewCount || '0', 10) || 0,
+        isStream: typeof video.isStream === 'boolean' ? video.isStream : isStreamVideo(video)
     };
 } 
